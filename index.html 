@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>就活ダッシュボード</title>
+<style>
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    background: #f4f6f8;
+    margin: 0;
+    padding: 16px;
+    color: #222;
+  }
+
+  h1 {
+    font-size: 24px;
+    margin-bottom: 8px;
+  }
+
+  h2 {
+    font-size: 18px;
+    margin-top: 24px;
+  }
+
+  .summary, .form, .card {
+    background: white;
+    border-radius: 14px;
+    padding: 14px;
+    margin-bottom: 14px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+  }
+
+  input, select, textarea, button {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 11px;
+    margin-top: 8px;
+    border-radius: 9px;
+    border: 1px solid #ccc;
+    font-size: 15px;
+  }
+
+  textarea {
+    min-height: 70px;
+  }
+
+  button {
+    background: #1a73e8;
+    color: white;
+    border: none;
+    font-weight: bold;
+  }
+
+  .delete {
+    background: #e53935;
+  }
+
+  .done {
+    background: #777;
+  }
+
+  .tag {
+    display: inline-block;
+    padding: 4px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    margin-right: 5px;
+    background: #eef2ff;
+  }
+
+  .danger {
+    color: #d32f2f;
+    font-weight: bold;
+  }
+
+  .warn {
+    color: #f57c00;
+    font-weight: bold;
+  }
+
+  .small {
+    font-size: 13px;
+    color: #666;
+  }
+
+  .hidden {
+    display: none;
+  }
+</style>
+</head>
+<body>
+
+<h1>就活ダッシュボード</h1>
+<div class="small">ES締切・選考状況・次にやることを管理</div>
+
+<div class="summary">
+  <strong>今日やるべきこと</strong>
+  <div id="todayTasks"></div>
+</div>
+
+<h2>企業を追加</h2>
+<div class="form">
+  <input id="company" placeholder="企業名">
+  <input id="course" placeholder="コース・職種">
+
+  <select id="priority">
+    <option value="S">志望度 S</option>
+    <option value="A">志望度 A</option>
+    <option value="B">志望度 B</option>
+    <option value="C">志望度 C</option>
+  </select>
+
+  <input id="deadline" type="date">
+
+  <select id="status">
+    <option>未着手</option>
+    <option>ES作成中</option>
+    <option>添削中</option>
+    <option>提出済み</option>
+    <option>SPI</option>
+    <option>面接</option>
+    <option>結果待ち</option>
+  </select>
+
+  <input id="nextAction" placeholder="次にやること 例：志望動機を修正">
+  <textarea id="researchMemo" placeholder="企業研究メモ"></textarea>
+  <textarea id="esMemo" placeholder="ESメモ"></textarea>
+  <textarea id="interviewMemo" placeholder="面接・逆質問メモ"></textarea>
+
+  <button onclick="addCompany()">追加する</button>
+</div>
+
+<h2>企業一覧</h2>
+<button class="done" onclick="toggleDone()">提出済みを表示/非表示</button>
+<div id="companyList"></div>
+
+<script>
+let companies = JSON.parse(localStorage.getItem("companies")) || [];
+let showDone = true;
+
+function save() {
+  localStorage.setItem("companies", JSON.stringify(companies));
+}
+
+function daysLeft(deadline) {
+  const today = new Date();
+  today.setHours(0,0,0,0);
+  const d = new Date(deadline);
+  return Math.ceil((d - today) / (1000 * 60 * 60 * 24));
+}
+
+function addCompany() {
+  const company = {
+    company: document.getElementById("company").value,
+    course: document.getElementById("course").value,
+    priority: document.getElementById("priority").value,
+    deadline: document.getElementById("deadline").value,
+    status: document.getElementById("status").value,
+    nextAction: document.getElementById("nextAction").value,
+    researchMemo: document.getElementById("researchMemo").value,
+    esMemo: document.getElementById("esMemo").value,
+    interviewMemo: document.getElementById("interviewMemo").value
+  };
+
+  if (!company.company || !company.deadline) {
+    alert("企業名と締切日は必須です");
+    return;
+  }
+
+  companies.push(company);
+  save();
+  clearForm();
+  render();
+}
+
+function clearForm() {
+  document.querySelectorAll("input, textarea").forEach(el => el.value = "");
+  document.getElementById("priority").value = "S";
+  document.getElementById("status").value = "未着手";
+}
+
+function deleteCompany(index) {
+  if (confirm("削除しますか？")) {
+    companies.splice(index, 1);
+    save();
+    render();
+  }
+}
+
+function changeStatus(index, value) {
+  companies[index].status = value;
+  save();
+  render();
+}
+
+function toggleDone() {
+  showDone = !showDone;
+  render();
+}
+
+function renderTodayTasks() {
+  const area = document.getElementById("todayTasks");
+  area.innerHTML = "";
+
+  const tasks = companies
+    .filter(c => c.status !== "提出済み")
+    .filter(c => daysLeft(c.deadline) <= 3)
+    .sort((a,b) => new Date(a.deadline) - new Date(b.deadline));
+
+  if (tasks.length === 0) {
+    area.innerHTML = "<p class='small'>直近3日以内の締切はありません。</p>";
+    return;
+  }
+
+  tasks.forEach(c => {
+    const left = daysLeft(c.deadline);
+    area.innerHTML += `
+      <p>
+        <strong>${c.company}</strong><br>
+        <span class="danger">${left === 0 ? "今日締切" : "あと" + left + "日"}</span>
+        ：${c.nextAction || "次にやること未設定"}
+      </p>
+    `;
+  });
+}
+
+function render() {
+  renderTodayTasks();
+
+  const list = document.getElementById("companyList");
+  list.innerHTML = "";
+
+  companies.sort((a,b) => new Date(a.deadline) - new Date(b.deadline));
+
+  companies.forEach((c, index) => {
+    if (!showDone && c.status === "提出済み") return;
+
+    const left = daysLeft(c.deadline);
+    let leftText = "";
+    let leftClass = "";
+
+    if (left < 0) {
+      leftText = "期限切れ";
+      leftClass = "danger";
+    } else if (left === 0) {
+      leftText = "今日締切";
+      leftClass = "danger";
+    } else if (left <= 3) {
+      leftText = "あと" + left + "日";
+      leftClass = "danger";
+    } else if (left <= 7) {
+      leftText = "あと" + left + "日";
+      leftClass = "warn";
+    } else {
+      leftText = "あと" + left + "日";
+    }
+
+    list.innerHTML += `
+      <div class="card">
+        <h2>${c.company}</h2>
+        <div>
+          <span class="tag">志望度 ${c.priority}</span>
+          <span class="tag">${c.status}</span>
+        </div>
+
+        <p><strong>コース：</strong>${c.course || "未入力"}</p>
+        <p><strong>締切：</strong>${c.deadline} <span class="${leftClass}">${leftText}</span></p>
+        <p><strong>次にやること：</strong>${c.nextAction || "未入力"}</p>
+
+        <p><strong>企業研究メモ</strong><br>${c.researchMemo || "未入力"}</p>
+        <p><strong>ESメモ</strong><br>${c.esMemo || "未入力"}</p>
+        <p><strong>面接・逆質問メモ</strong><br>${c.interviewMemo || "未入力"}</p>
+
+        <select onchange="changeStatus(${index}, this.value)">
+          <option ${c.status==="未着手" ? "selected" : ""}>未着手</option>
+          <option ${c.status==="ES作成中" ? "selected" : ""}>ES作成中</option>
+          <option ${c.status==="添削中" ? "selected" : ""}>添削中</option>
+          <option ${c.status==="提出済み" ? "selected" : ""}>提出済み</option>
+          <option ${c.status==="SPI" ? "selected" : ""}>SPI</option>
+          <option ${c.status==="面接" ? "selected" : ""}>面接</option>
+          <option ${c.status==="結果待ち" ? "selected" : ""}>結果待ち</option>
+        </select>
+
+        <button class="delete" onclick="deleteCompany(${index})">削除</button>
+      </div>
+    `;
+  });
+}
+
+render();
+</script>
+
+</body>
+</html>
+					
